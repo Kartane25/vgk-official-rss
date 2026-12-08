@@ -26,8 +26,22 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      
+      - name: Retrieve previous VGK RSS feed
+        run: |
+          mkdir -p site
+          curl --fail --silent --show-error --location \
+            --retry 3 --max-time 60 \
+            "https://Kartane25.github.io/vgk-official-rss/feed.xml" \
+            -o site/feed.previous.xml
+
+          python -c "import xml.etree.ElementTree as ET; r=ET.parse('site/feed.previous.xml').getroot(); assert r.tag == 'rss' and r.findall('./channel/item'), 'Invalid or empty RSS feed'"
+
+          mv site/feed.previous.xml site/feed.xml
+
       - name: Generate VGK RSS feed
         run: python build_feed.py
+
 
       - uses: actions/configure-pages@v5
 
