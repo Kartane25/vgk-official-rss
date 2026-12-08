@@ -186,7 +186,7 @@ def build():
             break
     if not articles:
         raise RuntimeError('No articles parsed; refusing to publish an empty RSS feed.')
-            stabilize_dates(articles)
+    stabilize_dates(articles)
     articles.sort(key=lambda a: a['date'], reverse=True)
     rss = ET.Element('rss', {'version':'2.0'})
     channel = ET.SubElement(rss,'channel')
