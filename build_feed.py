@@ -110,6 +110,62 @@ def article_data(session, url):
     return {'title': title, 'link': url, 'description': summary, 'image': image, 'date': parse_date(soup)}
 
 
+def stabilize_dates(articles):
+    previous = {}
+    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+
+    if OUT.exists():
+        root = ET.parse(OUT).getroot()
+
+        for item in root.findall('./channel/item'):
+            guid = item.findtext('guid')
+            raw_date = item.findtext('pubDate')
+
+            if guid and raw_date:
+                previous[guid] = email.utils.parsedate_to_datetime(
+                    raw_date
+                ).astimezone(dt.timezone.utc)
+
+    latest = max(
+        previous.values(),
+        default=dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    )
+    for article in articles:
+        if 'Morning Skate Report: Dec. 8, 2026' in article['title']:
+            if article['link'] in previous:
+                if previous[article['link']].date() == dt.date(2026, 12, 7):
+                    previous.pop(article['link'])
+    new_articles = []
+
+    for article in articles:
+        if article['link'] in previous:
+            article['date'] = previous[article['link']]
+        else:
+            new_articles.append(article)
+
+    new_articles.sort(
+        key=lambda a: a['date'] or now
+    )
+
+    if not previous:
+        for article in new_articles:
+            article['date'] = min(article['date'] or now, now)
+        return
+
+    next_date = max(
+        latest + dt.timedelta(seconds=1),
+        now - dt.timedelta(seconds=len(new_articles) - 1)
+    )
+
+    for article in new_articles:
+        if next_date > now:
+            raise RuntimeError(
+                'Waiting for available RSS timestamps; retry next run.'
+            )
+
+        article['date'] = next_date
+        next_date += dt.timedelta(seconds=1)
+
 def build():
     session = requests.Session()
     session.headers.update(HEADERS)
@@ -130,7 +186,8 @@ def build():
             break
     if not articles:
         raise RuntimeError('No articles parsed; refusing to publish an empty RSS feed.')
-    articles.sort(key=lambda a: a['date'] or dt.datetime.min.replace(tzinfo=dt.timezone.utc),reverse=True)
+            stabilize_dates(articles)
+    articles.sort(key=lambda a: a['date'], reverse=True)
     rss = ET.Element('rss', {'version':'2.0'})
     channel = ET.SubElement(rss,'channel')
     for tag,value in [('title','Vegas Golden Knights | Official Team News'),('link',SOURCE),('description','Official Vegas Golden Knights news, photos and summaries'),('language','en-US')]:
