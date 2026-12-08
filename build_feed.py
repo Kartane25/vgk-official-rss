@@ -186,8 +186,33 @@ def build():
             break
     if not articles:
         raise RuntimeError('No articles parsed; refusing to publish an empty RSS feed.')
+    
+    
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=48)
+
+    previous_urls = set()
+
+    if OUT.exists():
+        root = ET.parse(OUT).getroot()
+        previous_urls = {
+            item.findtext('guid')
+            for item in root.findall('./channel/item')
+        }
+
+    articles = [
+        a for a in articles
+        if a['link'] in previous_urls
+        or (a['date'] is not None and a['date'] >= cutoff)
+    ]
+
+    if not articles:
+        print('No eligible articles found; preserving previous RSS feed.')
+        return
+
+
     stabilize_dates(articles)
     articles.sort(key=lambda a: a['date'], reverse=True)
+
     rss = ET.Element('rss', {'version':'2.0'})
     channel = ET.SubElement(rss,'channel')
     for tag,value in [('title','Vegas Golden Knights | Official Team News'),('link',SOURCE),('description','Official Vegas Golden Knights news, photos and summaries'),('language','en-US')]:
