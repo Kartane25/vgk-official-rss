@@ -174,6 +174,9 @@ def build():
     if not urls:
         raise RuntimeError('No VGK news links discovered. Check whether NHL.com changed its HTML or restricted access.')
     print(f'Found {len(urls)} candidate news links')
+
+for url in urls:
+    print(f'DISCOVERED: {url}')
     articles = []
     for url in urls[:45]:
         try:
@@ -199,11 +202,24 @@ def build():
             for item in root.findall('./channel/item')
         }
 
-    articles = [
-        a for a in articles
-        if a['link'] in previous_urls
-        or (a['date'] is not None and a['date'] >= cutoff)
-    ]
+    eligible_articles = []
+
+for a in articles:
+    if a['link'] in previous_urls:
+        eligible_articles.append(a)
+        print(f'EXISTING: {a["title"]}')
+
+    elif a['date'] is None:
+        print(f'REJECTED - Missing date: {a["title"]}')
+
+    elif a['date'] < cutoff:
+        print(f'REJECTED - Old date: {a["title"]} | {a["date"]}')
+
+    else:
+        eligible_articles.append(a)
+        print(f'NEW ARTICLE: {a["title"]} | {a["date"]}')
+
+articles = eligible_articles
 
     if not articles:
         print('No eligible articles found; preserving previous RSS feed.')
