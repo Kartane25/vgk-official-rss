@@ -219,7 +219,7 @@ for a in articles:
         eligible_articles.append(a)
         print(f'NEW ARTICLE: {a["title"]} | {a["date"]}')
 
-articles = eligible_articles
+    articles = eligible_articles
 
     if not articles:
         print('No eligible articles found; preserving previous RSS feed.')
