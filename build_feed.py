@@ -166,31 +166,39 @@ def stabilize_dates(articles):
         article['date'] = next_date
         next_date += dt.timedelta(seconds=1)
 
+
 def build():
     session = requests.Session()
     session.headers.update(HEADERS)
     homepage = get_soup(session, SOURCE)
     urls = get_article_links(homepage)
+
     if not urls:
-        raise RuntimeError('No VGK news links discovered. Check whether NHL.com changed its HTML or restricted access.')
+        raise RuntimeError('No VGK news links discovered.')
+
     print(f'Found {len(urls)} candidate news links')
 
-for url in urls:
-    print(f'DISCOVERED: {url}')
+    for url in urls:
+        print(f'DISCOVERED: {url}')
+
     articles = []
+
     for url in urls[:45]:
         try:
             item = article_data(session, url)
             if item:
                 articles.append(item)
+            else:
+                print(f'SKIPPED - No title: {url}')
         except requests.RequestException as exc:
             print(f'Skipped {url}: {exc}')
-        if len(articles)>=MAX_ARTICLES:
+
+        if len(articles) >= MAX_ARTICLES:
             break
+
     if not articles:
         raise RuntimeError('No articles parsed; refusing to publish an empty RSS feed.')
-    
-    
+
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=48)
 
     previous_urls = set()
@@ -204,20 +212,20 @@ for url in urls:
 
     eligible_articles = []
 
-for a in articles:
-    if a['link'] in previous_urls:
-        eligible_articles.append(a)
-        print(f'EXISTING: {a["title"]}')
+    for a in articles:
+        if a['link'] in previous_urls:
+            eligible_articles.append(a)
+            print(f'EXISTING: {a["title"]}')
 
-    elif a['date'] is None:
-        print(f'REJECTED - Missing date: {a["title"]}')
+        elif a['date'] is None:
+            print(f'REJECTED - Missing date: {a["title"]}')
 
-    elif a['date'] < cutoff:
-        print(f'REJECTED - Old date: {a["title"]} | {a["date"]}')
+        elif a['date'] < cutoff:
+            print(f'REJECTED - Old date: {a["title"]} | {a["date"]}')
 
-    else:
-        eligible_articles.append(a)
-        print(f'NEW ARTICLE: {a["title"]} | {a["date"]}')
+        else:
+            eligible_articles.append(a)
+            print(f'NEW ARTICLE: {a["title"]} | {a["date"]}')
 
     articles = eligible_articles
 
@@ -225,30 +233,67 @@ for a in articles:
         print('No eligible articles found; preserving previous RSS feed.')
         return
 
-
     stabilize_dates(articles)
     articles.sort(key=lambda a: a['date'], reverse=True)
 
-    rss = ET.Element('rss', {'version':'2.0'})
-    channel = ET.SubElement(rss,'channel')
-    for tag,value in [('title','Vegas Golden Knights | Official Team News'),('link',SOURCE),('description','Official Vegas Golden Knights news, photos and summaries'),('language','en-US')]:
-        ET.SubElement(channel,tag).text=value
-    ET.SubElement(channel,'lastBuildDate').text=email.utils.format_datetime(dt.datetime.now(dt.timezone.utc))
+    rss = ET.Element('rss', {'version': '2.0'})
+    channel = ET.SubElement(rss, 'channel')
+
+    for tag, value in [
+        ('title', 'Vegas Golden Knights | Official Team News'),
+        ('link', SOURCE),
+        ('description', 'Official Vegas Golden Knights news, photos and summaries'),
+        ('language', 'en-US')
+    ]:
+        ET.SubElement(channel, tag).text = value
+
+    ET.SubElement(channel, 'lastBuildDate').text = email.utils.format_datetime(
+        dt.datetime.now(dt.timezone.utc)
+    )
+
     for a in articles:
-        item=ET.SubElement(channel,'item')
-        for tag,value in [('title',a['title']),('link',a['link']),('guid',a['link']),('description',a['description'])]:
-            el=ET.SubElement(item,tag)
-            if tag=='guid': el.set('isPermaLink','true')
-            el.text=value
+        item = ET.SubElement(channel, 'item')
+
+        for tag, value in [
+            ('title', a['title']),
+            ('link', a['link']),
+            ('guid', a['link']),
+            ('description', a['description'])
+        ]:
+            el = ET.SubElement(item, tag)
+            if tag == 'guid':
+                el.set('isPermaLink', 'true')
+            el.text = value
+
         if a['date']:
-            ET.SubElement(item,'pubDate').text=email.utils.format_datetime(a['date'])
+            ET.SubElement(item, 'pubDate').text = email.utils.format_datetime(a['date'])
+
         if a['image']:
-            ET.SubElement(item,f'{{{NS_MEDIA}}}content',{'url':a['image'],'medium':'image'})
-            body = '<p>' + html.escape(a['description']) + '</p><p><img src="'+html.escape(a['image'],quote=True)+'" alt="" /></p>'
-            ET.SubElement(item,f'{{{NS_CONTENT}}}encoded').text=body
-    OUT.parent.mkdir(parents=True,exist_ok=True)
-    ET.ElementTree(rss).write(OUT,encoding='utf-8',xml_declaration=True)
+            ET.SubElement(
+                item,
+                f'{{{NS_MEDIA}}}content',
+                {'url': a['image'], 'medium': 'image'}
+            )
+
+            body = (
+                '<p>' + html.escape(a['description']) +
+                '</p><p><img src="' +
+                html.escape(a['image'], quote=True) +
+                '" alt="" /></p>'
+            )
+
+            ET.SubElement(item, f'{{{NS_CONTENT}}}encoded').text = body
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+
+    ET.ElementTree(rss).write(
+        OUT,
+        encoding='utf-8',
+        xml_declaration=True
+    )
+
     print(f'Wrote {len(articles)} articles; {sum(bool(a["image"]) for a in articles)} have image URLs -> {OUT}')
+
 
 if __name__ == '__main__':
     build()
